@@ -503,20 +503,58 @@ static void arm_decode(struct lscpu_cxt *cxt, struct lscpu_cputype *ct)
 	arm_ids_decode(ct);
 	arm_rXpY_decode(ct);
 
-	if (is_live(cxt) && cxt->is_cluster)
+	if (is_live(cxt) && cxt->is_cluster && access(_PATH_SYS_DMI, R_OK) == 0)
 		ct->nr_socket_on_cluster = get_number_of_physical_sockets_from_dmi();
+}
+
+static int has_cluster_sysfs(struct lscpu_cxt *cxt)
+{
+	size_t i;
+
+	for (i = 0; i < cxt->npossibles; i++) {
+		struct lscpu_cpu *cpu = cxt->cpus[i];
+
+		if (!cpu)
+			continue;
+		if (ul_path_accessf(cxt->syscpu, F_OK,
+				    "cpu%d/topology/cluster_cpus",
+				    cpu->logical_id) == 0)
+			return 1;
+	}
+	return 0;
 }
 
 static int is_cluster_arm(struct lscpu_cxt *cxt)
 {
-	struct stat st;
+	struct lscpu_cputype *ct = lscpu_cputype_get_default(cxt);
 
-	if (is_live(cxt)
-	    && strcmp(cxt->arch->name, "aarch64") == 0
-	    && stat(_PATH_ACPI_PPTT, &st) < 0 && cxt->ncputypes == 1)
-		return 1;
-	else
+	if (!ct || cxt->ncputypes != 1)
 		return 0;
+
+	if (is_live(cxt) && strcmp(cxt->arch->name, "aarch64") != 0)
+		return 0;
+
+	/* Modern kernels expose cluster topology separately via cluster sysfs. */
+	if (ct->nclusters > 0)
+		return 0;
+
+	/* Devicetree cpu-map defines package/socket vs cluster properly. */
+	if (ul_path_access(cxt->rootfs, F_OK, _PATH_SYS_DT_CPUMAP) == 0)
+		return 0;
+
+	/* ACPI with PPTT provides proper socket/cluster hierarchy. */
+	if (ul_path_access(cxt->rootfs, F_OK, _PATH_ACPI_PPTT) == 0)
+		return 0;
+
+	/* ACPI without PPTT (SBBR 1.0/1.1) puts MPIDR clusters in core_siblings. */
+	if (ul_path_access(cxt->rootfs, F_OK, _PATH_SYS_ACPI) == 0)
+		return 1;
+
+	/*
+	 * Legacy pre-5.16 live Devicetree systems without cpu-map or
+	 * cluster_cpus sysfs may still report MPIDR clusters in core_siblings.
+	 */
+	return is_live(cxt) && !has_cluster_sysfs(cxt);
 }
 
 void lscpu_decode_arm(struct lscpu_cxt *cxt)

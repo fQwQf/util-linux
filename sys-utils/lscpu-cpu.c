@@ -18,6 +18,7 @@ struct lscpu_cpu *lscpu_new_cpu(int id)
 	cpu->refcount = 1;
 	cpu->logical_id = id;
 	cpu->coreid = -1;
+	cpu->clusterid = -1;
 	cpu->socketid = -1;
 	cpu->bookid = -1;
 	cpu->drawerid = -1;

@@ -375,6 +375,8 @@ static char *get_cell_data(
 	case COL_CPU_CLUSTER:
 		if (cxt->is_cluster)
 			fill_id(cxt, cpu, socket, buf, bufsz);
+		else
+			fill_id(cxt, cpu, cluster, buf, bufsz);
 		break;
 	case COL_CPU_DRAWER:
 		fill_id(cxt, cpu, drawer, buf, bufsz);
@@ -1517,6 +1519,9 @@ int main(int argc, char *argv[])
 				else
 					columns[ncolumns++] = COL_CPU_SOCKET;
 			}
+			if (ct && ct->nclusters > ct->nsockets &&
+			    ct->nclusters < ct->ncores && !cxt->is_cluster)
+				columns[ncolumns++] = COL_CPU_CLUSTER;
 			if (ct && ct->ncores)
 				columns[ncolumns++] = COL_CPU_CORE;
 			if (cxt->ncaches)

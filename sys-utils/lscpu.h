@@ -101,6 +101,8 @@ struct lscpu_cputype {
 	/* siblings maps */
 	size_t		ncores;
 	cpu_set_t	**coremaps;
+	size_t		nclusters;
+	cpu_set_t	**clustermaps;
 	size_t		nsockets;
 	cpu_set_t       **socketmaps;
 	size_t		nbooks;
@@ -149,6 +151,7 @@ struct lscpu_cpu {
 	float   mhz_cur_freq;
 
 	int	coreid;
+	int	clusterid;
 	int	socketid;
 	int	bookid;
 	int	drawerid;

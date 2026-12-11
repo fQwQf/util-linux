@@ -63,6 +63,7 @@ void lscpu_cputype_free_topology(struct lscpu_cputype *ct)
 	if (!ct)
 		return;
 	free_cpuset_array(ct->coremaps, ct->ncores);
+	free_cpuset_array(ct->clustermaps, ct->nclusters);
 	free_cpuset_array(ct->socketmaps, ct->nsockets);
 	free_cpuset_array(ct->bookmaps, ct->nbooks);
 	free_cpuset_array(ct->drawermaps, ct->ndrawers);
@@ -160,8 +161,9 @@ static int cputype_read_topology(struct lscpu_cxt *cxt, struct lscpu_cputype *ct
 	for (i = 0; i < cxt->npossibles; i++) {
 		struct lscpu_cpu *cpu = cxt->cpus[i];
 		cpu_set_t *thread_siblings = NULL, *core_siblings = NULL;
+		cpu_set_t *cluster_siblings = NULL;
 		cpu_set_t *book_siblings = NULL, *drawer_siblings = NULL;
-		int num, n = 0;
+		int num, n = 0, cluster_id;
 
 		if (!cpu || cpu->type != ct)
 			continue;
@@ -183,6 +185,10 @@ static int cputype_read_topology(struct lscpu_cxt *cxt, struct lscpu_cputype *ct
 		/* read topology maps */
 		ul_path_readf_cpuset(sys, &thread_siblings, cxt->maxcpus,
 					"cpu%d/topology/thread_siblings", num);
+		rc = ul_path_readf_s32(sys, &cluster_id, "cpu%d/topology/cluster_id", num);
+		if (rc == 0 && cluster_id >= 0)
+			ul_path_readf_cpuset(sys, &cluster_siblings, cxt->maxcpus,
+					     "cpu%d/topology/cluster_cpus", num);
 		ul_path_readf_cpuset(sys, &core_siblings, cxt->maxcpus,
 					"cpu%d/topology/core_siblings", num);
 		ul_path_readf_cpuset(sys, &book_siblings, cxt->maxcpus,
@@ -207,6 +213,8 @@ static int cputype_read_topology(struct lscpu_cxt *cxt, struct lscpu_cputype *ct
 		 */
 		if (!ct->coremaps && thread_siblings)
 			ct->coremaps = xcalloc(npos, sizeof(cpu_set_t *));
+		if (!ct->clustermaps && cluster_siblings)
+			ct->clustermaps = xcalloc(npos, sizeof(cpu_set_t *));
 		if (!ct->socketmaps && core_siblings)
 			ct->socketmaps = xcalloc(npos, sizeof(cpu_set_t *));
 		if (!ct->bookmaps && book_siblings)
@@ -217,6 +225,8 @@ static int cputype_read_topology(struct lscpu_cxt *cxt, struct lscpu_cputype *ct
 		/* add to topology maps */
 		if (thread_siblings)
 			add_cpuset_to_array(ct->coremaps, &ct->ncores, thread_siblings, cxt->setsize, temp_set);
+		if (cluster_siblings)
+			add_cpuset_to_array(ct->clustermaps, &ct->nclusters, cluster_siblings, cxt->setsize, temp_set);
 		if (core_siblings)
 			add_cpuset_to_array(ct->socketmaps, &ct->nsockets, core_siblings, cxt->setsize, temp_set);
 		if (book_siblings)
@@ -273,6 +283,7 @@ static int cputype_read_topology(struct lscpu_cxt *cxt, struct lscpu_cputype *ct
 
 	DBG_OBJ(TYPE, ct, ul_debug(" nthreads: %zu (per core)", ct->nthreads_per_core));
 	DBG_OBJ(TYPE, ct, ul_debug("   ncores: %zu (%zu per socket)", ct->ncores, ct->ncores_per_socket));
+	DBG_OBJ(TYPE, ct, ul_debug("nclusters: %zu", ct->nclusters));
 	DBG_OBJ(TYPE, ct, ul_debug(" nsockets: %zu (%zu per books)", ct->nsockets, ct->nsockets_per_book));
 	DBG_OBJ(TYPE, ct, ul_debug("   nbooks: %zu (%zu per drawer)", ct->nbooks, ct->nbooks_per_drawer));
 	DBG_OBJ(TYPE, ct, ul_debug(" ndrawers: %zu (%zu per system)", ct->ndrawers, ct->ndrawers_per_system));
@@ -542,6 +553,8 @@ static int read_ids(struct lscpu_cxt *cxt, struct lscpu_cpu *cpu)
 
 	if (ul_path_readf_s32(sys, &cpu->coreid, "cpu%d/topology/core_id", num) != 0)
 		cpu->coreid = -1;
+	if (ul_path_readf_s32(sys, &cpu->clusterid, "cpu%d/topology/cluster_id", num) != 0)
+		cpu->clusterid = -1;
 	if (ul_path_readf_s32(sys, &cpu->socketid, "cpu%d/topology/physical_package_id", num) != 0)
 		cpu->socketid = -1;
 	if (ul_path_readf_s32(sys, &cpu->bookid, "cpu%d/topology/book_id", num) != 0)
